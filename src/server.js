@@ -56,6 +56,25 @@ app.post('/join', (_req, res) => {
   res.json(ident);
 });
 
+// Rename an existing player.
+app.post('/rename', (req, res) => {
+  const { id, name } = req.body || {};
+  if (!id || !game.has(id)) {
+    return res.status(400).json({ error: 'Jogador não encontrado' });
+  }
+  if (!name || typeof name !== 'string') {
+    return res.status(400).json({ error: 'Nome inválido' });
+  }
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return res.status(400).json({ error: 'O apelido não pode ser vazio' });
+  }
+  const sanitized = trimmed.slice(0, 20); // cap to 20 characters
+  const updated = game.rename(id, sanitized);
+  broadcast(); // push update to sse screen clients immediately
+  res.json(updated);
+});
+
 // Record a batch of taps and return this player's live view.
 // Self-healing: if the id is unknown (e.g. server restarted), transparently
 // re-issue a fresh identity so the phone keeps working without a reload.
@@ -126,7 +145,7 @@ function checkAdmin(req, res) {
 
 app.post('/admin/start', (req, res) => {
   if (!checkAdmin(req, res)) return;
-  const durationMs = Number(req.body?.durationMs) || undefined;
+  const durationMs = (req.body?.durationMs !== undefined && req.body?.durationMs !== null) ? Number(req.body.durationMs) : undefined;
   const state = game.start({ durationMs, now: Date.now() });
   broadcast();
   res.json(state);
@@ -134,7 +153,7 @@ app.post('/admin/start', (req, res) => {
 
 app.post('/admin/reset', (req, res) => {
   if (!checkAdmin(req, res)) return;
-  const state = game.reset({ now: Date.now() });
+  const state = game.reset({ now: Date.now(), resetScores: !!req.body?.resetScores });
   broadcast();
   res.json(state);
 });

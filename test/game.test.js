@@ -26,130 +26,161 @@ test('join issues stable identity and is idempotent per id', () => {
   assert.equal(g.players.size, 1);
 });
 
-test('taps only count while RUNNING and before endsAt', () => {
+test('taps during countdown trigger fouls and disqualify from winning', () => {
   const g = freshGame();
   g.join('p1');
+  g.join('p2');
   let now = 0;
 
-  // lobby: ignored
-  g.tap('p1', 5, now);
-  assert.equal(g.players.get('p1').count, 0);
-
-  // start -> countdown
-  g.start({ durationMs: 10000, now });
+  // Start round: phase becomes COUNTDOWN
+  g.start({ now });
   assert.equal(g.phase, PHASE.COUNTDOWN);
-  g.tap('p1', 5, now + 1000); // still countdown
-  assert.equal(g.players.get('p1').count, 0);
 
-  // running
-  g.tap('p1', 7, now + 3500);
+  // Player 1 taps early (during countdown)
+  g.tap('p1', 1, now + 1000);
+  assert.equal(g.players.get('p1').fouled, true);
+  assert.ok(g.players.get('p1').tappedAt > 0);
+
+  // Tick to RUNNING phase (at now + 3000ms)
+  g.tick(now + 3000);
   assert.equal(g.phase, PHASE.RUNNING);
-  assert.equal(g.players.get('p1').count, 7);
 
-  // after endsAt -> ended, no more counting
-  g.tap('p1', 9, now + 13001);
+  // Player 1 taps again during running: should be ignored because they already tapped
+  g.tap('p1', 1, now + 3500);
+
+  // Player 2 taps during running: they should win since Player 1 fouled!
+  g.tap('p2', 1, now + 4000);
   assert.equal(g.phase, PHASE.ENDED);
-  assert.equal(g.players.get('p1').count, 7);
+  assert.equal(g.winner.id, 'p2');
+  assert.equal(g.players.get('p2').score, 1);
+  assert.equal(g.players.get('p1').score, 0);
 });
 
-test('batch is clamped to maxTapsPerBatch (anti-accident)', () => {
-  const g = freshGame({ maxTapsPerBatch: 100 });
-  g.join('p1');
-  g.start({ now: 0 });
-  g.tap('p1', 1e9, 3500); // absurd batch (retry storm / bug)
-  assert.equal(g.players.get('p1').count, 100);
-});
-
-test('negative / NaN / non-numeric taps are ignored', () => {
+test('first tap during running wins and ends the round immediately', () => {
   const g = freshGame();
   g.join('p1');
-  g.start({ now: 0 });
-  g.tap('p1', -50, 3500);
-  g.tap('p1', NaN, 3500);
-  g.tap('p1', 'abc', 3500);
-  assert.equal(g.players.get('p1').count, 0);
+  g.join('p2');
+  let now = 0;
+
+  g.start({ now });
+  // Advance to RUNNING
+  g.tick(now + 3000);
+  assert.equal(g.phase, PHASE.RUNNING);
+
+  // Player 1 taps first
+  g.tap('p1', 1, now + 3500);
+  assert.equal(g.phase, PHASE.ENDED);
+  assert.equal(g.winner.id, 'p1');
+  assert.equal(g.players.get('p1').score, 1);
+  assert.equal(g.players.get('p1').reactionTime, 500); // 3500 - 3000
+
+  // Player 2 taps late: recorded but doesn't change winner
+  g.tap('p2', 1, now + 3800);
+  assert.equal(g.winner.id, 'p1');
+  assert.equal(g.players.get('p2').score, 0);
+  assert.equal(g.players.get('p2').reactionTime, 800); // 3800 - 3000
 });
 
-test('ranking is by count desc, ties broken by join order', () => {
+test('ranking is by wins score descending, ties broken by join order', () => {
   const g = freshGame();
   g.join('a'); g.join('b'); g.join('c');
-  g.start({ now: 0 });
-  g.tap('a', 10, 3500);
-  g.tap('b', 10, 3500); // tie with a, but a joined first
-  g.tap('c', 20, 3500);
-  g.tick(3600);
+  
+  // Give wins directly to simulate scores
+  g.players.get('a').score = 2;
+  g.players.get('b').score = 2;
+  g.players.get('c').score = 3;
+  
+  g.tick(1000); // triggers _recount
   assert.equal(g.ranks.get('c'), 1);
-  assert.equal(g.ranks.get('a'), 2); // earlier seq wins the tie
+  assert.equal(g.ranks.get('a'), 2); // tie broken by earlier seq (a joined before b)
   assert.equal(g.ranks.get('b'), 3);
   assert.equal(g.top[0].id, 'c');
 });
 
-test('playerView reports rank, count and total', () => {
+test('playerView reports yourScore, yourRank, fouled, and winner details', () => {
   const g = freshGame();
   g.join('a'); g.join('b');
   g.start({ now: 0 });
-  g.tap('a', 5, 3500);
-  const view = g.tap('b', 9, 3500);
-  // count + total are immediate; rank comes from the 100ms snapshot (decoupled
-  // from tap for O(1) responses), so refresh it the way the server loop does.
+  g.tick(3000); // phase: RUNNING
+  
+  g.tap('b', 1, 3500); // b wins
+  const view = g.playerView('b', 3500);
+  
   assert.equal(view.total, 2);
-  assert.equal(view.yourCount, 9);
-  assert.equal(view.phase, PHASE.RUNNING);
-  g.tick(3500);
-  assert.equal(g.playerView('b', 3500).yourRank, 1);
-  assert.equal(g.playerView('a', 3500).yourRank, 2);
+  assert.equal(view.yourScore, 1);
+  assert.equal(view.phase, PHASE.ENDED);
+  assert.equal(view.winner.name, 'Bravo');
+  assert.equal(view.winner.reactionTime, 500);
 });
 
-test('start zeroes counts for a new round and increments roundId', () => {
+test('start zeroes current-round stats but preserves persistent wins scores', () => {
   const g = freshGame();
   g.join('a');
   g.start({ now: 0 });
-  g.tap('a', 50, 3500);
-  assert.equal(g.players.get('a').count, 50);
-  const r1 = g.roundId;
-  g.start({ now: 100000 });
-  assert.equal(g.players.get('a').count, 0);
-  assert.equal(g.roundId, r1 + 1);
-  assert.equal(g.totalTaps, 0);
+  g.tick(3000); // RUNNING
+  g.tap('a', 1, 3500); // a wins
+  
+  assert.equal(g.players.get('a').score, 1);
+  assert.equal(g.players.get('a').tappedAt, 3500);
+  
+  // Start second round
+  g.start({ now: 10000 });
+  assert.equal(g.players.get('a').score, 1); // preserved!
+  assert.equal(g.players.get('a').tappedAt, null); // reset!
+  assert.equal(g.players.get('a').fouled, false); // reset!
+  assert.equal(g.roundId, 2);
 });
 
-test('onEnded fires exactly once with results', () => {
-  let calls = 0; let captured = null;
-  const g = freshGame({ onEnded: (r) => { calls++; captured = r; } });
-  g.join('a');
-  g.start({ durationMs: 5000, now: 0 });
-  g.tap('a', 30, 3500);
-  g.tick(8001); // crosses endsAt
-  g.tick(8500); // should NOT fire again
-  g.tick(9000);
-  assert.equal(calls, 1);
-  assert.equal(captured.winner.name, 'Alfa');
-  assert.equal(captured.winner.count, 30);
-  assert.equal(captured.totalPlayers, 1);
-});
-
-test('unknown id tap returns null (server then re-joins)', () => {
-  const g = freshGame();
-  g.start({ now: 0 });
-  assert.equal(g.tap('ghost', 5, 3500), null);
-});
-
-test('reset returns to lobby keeping players but zeroing counts', () => {
+test('reset back to lobby zeroes stats and can optionally clear scores', () => {
   const g = freshGame();
   g.join('a');
   g.start({ now: 0 });
-  g.tap('a', 12, 3500);
-  g.reset({ now: 4000 });
+  g.tick(3000);
+  g.tap('a', 1, 3500);
+  
+  // Soft reset keeping scores
+  g.reset({ now: 5000, resetScores: false });
   assert.equal(g.phase, PHASE.LOBBY);
-  assert.equal(g.players.size, 1);
-  assert.equal(g.players.get('a').count, 0);
-  assert.equal(g.winner, null);
+  assert.equal(g.players.get('a').score, 1);
+  assert.equal(g.players.get('a').tappedAt, null);
+
+  // Hard reset clearing scores
+  g.players.get('a').score = 5;
+  g.reset({ now: 6000, resetScores: true });
+  assert.equal(g.players.get('a').score, 0);
 });
 
-test('countdown -> running transition is driven purely by now', () => {
+test('no limit option (durationMs === 0) handles taps correctly and records reactionTime', () => {
+  const g = new Game({ countdownMs: 0, durationMs: 0, nameFactory: fixedNames() });
+  g.join('p1');
+  g.join('p2');
+  let now = 0;
+
+  // Start with durationMs = 0 (Sem limite)
+  g.start({ durationMs: 0, now });
+  
+  // Since countdownMs is 0, it starts in PHASE.RUNNING immediately!
+  assert.equal(g.phase, PHASE.RUNNING);
+  assert.equal(g.endsAt, null); // No end time
+
+  // Player 1 taps
+  g.tap('p1', 1, now + 1500);
+  assert.equal(g.phase, PHASE.ENDED);
+  assert.equal(g.winner.id, 'p1');
+  assert.equal(g.players.get('p1').reactionTime, 1500);
+  assert.equal(g.players.get('p1').score, 1);
+});
+
+test('rename updates player name and triggers recount', () => {
   const g = freshGame();
-  g.join('a');
-  g.start({ now: 1000 }); // startsAt = 4000
-  assert.equal(g.tick(3999).phase, PHASE.COUNTDOWN);
-  assert.equal(g.tick(4000).phase, PHASE.RUNNING);
+  g.join('p1');
+  const view1 = g.playerView('p1', 0);
+  assert.equal(view1.name, 'Alfa');
+
+  const updated = g.rename('p1', 'Guerreiro da Selva');
+  assert.equal(updated.name, 'Guerreiro da Selva');
+
+  const view2 = g.playerView('p1', 0);
+  assert.equal(view2.name, 'Guerreiro da Selva');
+  assert.equal(g.top[0].name, 'Guerreiro da Selva');
 });

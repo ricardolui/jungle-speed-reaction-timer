@@ -3,90 +3,104 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Tap Race — Host</title>
+<title>Jungle Speed — Host</title>
 <style>
-  :root{--bg:#0b0b16;--ink:#f4f3ff;--muted:#9b97c4;--p1:#ff3d81;--p2:#7b2bff;--p3:#00e6c3;--gold:#ffd23f;}
+  :root{--bg:#03130d;--ink:#f4f9f6;--muted:#7e9389;--p1:#ff9100;--p2:#00e676;--p3:#00e5ff;--gold:#ffd700;--danger:#ff1744;}
   *{box-sizing:border-box;}
   body{margin:0;min-height:100vh;background:
-      radial-gradient(120% 80% at 50% -10%, rgba(123,43,255,.30), transparent 60%),var(--bg);
+      radial-gradient(120% 80% at 50% -10%, rgba(0,230,118,.15), transparent 60%),var(--bg);
     color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     display:flex;justify-content:center;padding:24px;}
   .card{width:min(720px,100%);display:flex;flex-direction:column;gap:18px;}
-  h1{font-size:32px;margin:0;font-weight:900;background:linear-gradient(90deg,var(--p1),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;}
-  .panel{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:18px;}
+  h1{font-size:32px;margin:0;font-weight:900;background:linear-gradient(90deg,var(--p2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;text-align:center;}
+  .panel{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:18px;box-shadow:0 8px 24px rgba(0,0,0,.3);}
   .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
-  label{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px;}
-  input,select{background:#15132a;color:var(--ink);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 14px;font-size:16px;font-weight:700;}
+  label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:6px;font-weight:700;}
+  input,select{background:#0b1d16;color:var(--ink);border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;font-size:16px;font-weight:700;outline:none;}
+  input:focus,select:focus{border-color:var(--p2);}
   input{width:160px;}
   button{border:none;border-radius:14px;padding:16px 22px;font-size:18px;font-weight:900;cursor:pointer;color:#fff;transition:transform .06s,filter .15s;}
   button:active{transform:scale(.97);}
-  .start{background:linear-gradient(90deg,#13b87a,#00e6c3);color:#062;flex:1;min-width:200px;}
-  .reset{background:rgba(255,255,255,.08);}
+  .start{background:linear-gradient(90deg,#00b248,#00e676);color:#023011;flex:1;min-width:200px;}
+  .reset{background:rgba(255,255,255,.06);color:var(--ink);border:1px solid rgba(255,255,255,.04);}
+  .reset:hover{background:rgba(255,255,255,.10);}
+  .danger-btn{background:rgba(255,23,68,.12);color:#ff5252;border:1px solid rgba(255,23,68,.3);padding:12px 18px;font-size:14px;}
+  .danger-btn:hover{background:rgba(255,23,68,.20);}
+  
   .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
-  .stat .b{background:#15132a;border-radius:14px;padding:14px;text-align:center;}
-  .stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);}
-  .stat .v{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;}
-  .phase{font-weight:900;text-transform:uppercase;letter-spacing:.1em;}
-  .phase.lobby{color:var(--muted);} .phase.countdown{color:var(--gold);} .phase.running{color:var(--p3);} .phase.ended{color:var(--p1);}
+  .stat .b{background:#0b1d16;border-radius:14px;padding:14px;text-align:center;border:1px solid rgba(255,255,255,.03);}
+  .stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-weight:700;}
+  .stat .v{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;margin-top:2px;}
+  .phase{font-weight:900;text-transform:uppercase;letter-spacing:.12em;}
+  .phase.lobby{color:var(--muted);} .phase.countdown{color:var(--p1);} .phase.running{color:var(--p2);} .phase.ended{color:var(--gold);}
+  
   .links{display:flex;gap:18px;align-items:center;flex-wrap:wrap;}
-  .qr{background:#fff;padding:10px;border-radius:14px;width:150px;height:150px;}
+  .qr{background:#fff;padding:10px;border-radius:14px;width:140px;height:140px;}
   .qr svg{width:100%;height:100%;display:block;}
-  a{color:var(--p3);font-weight:800;text-decoration:none;font-size:18px;}
-  .msg{min-height:20px;font-weight:700;}
-  .msg.ok{color:var(--p3);} .msg.err{color:var(--p1);}
-  .hint{color:var(--muted);font-size:13px;}
+  a{color:var(--p2);font-weight:800;text-decoration:none;font-size:18px;}
+  .msg{min-height:20px;font-weight:700;margin-top:10px;text-align:center;}
+  .msg.ok{color:var(--p2);} .msg.err{color:var(--danger);}
+  .hint{color:var(--muted);font-size:13px;margin-top:14px;text-align:center;font-weight:500;}
   .panel h2{margin:0 0 12px;font-size:16px;font-weight:800;letter-spacing:.02em;}
+  
   .rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
   .rank li{display:grid;grid-template-columns:2.2em 1.4em 1fr auto;align-items:center;gap:10px;
-    background:#15132a;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:10px 14px;
-    transition:transform .35s cubic-bezier(.2,.8,.2,1);}
-  .rank li.r1{background:linear-gradient(90deg,#3a2e0a,#1c1830);border-color:rgba(255,210,63,.45);}
+    background:#0b1d16;border:1px solid rgba(255,255,255,.04);border-radius:12px;padding:10px 14px;}
+  .rank li.r1{background:linear-gradient(90deg,#243d21,#0b1d16);border-color:rgba(255,215,0,.35);}
   .rank li .rk{font-weight:900;color:var(--muted);font-variant-numeric:tabular-nums;}
   .rank li.r1 .rk{color:var(--gold);} .rank li.r2 .rk{color:#dfe6ff;} .rank li.r3 .rk{color:#ffb27a;}
   .rank li .em{font-size:20px;}
   .rank li .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .rank li .nm .seq{color:var(--muted);font-weight:700;font-size:.78em;}
   .rank li .ct{font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;}
-  .rank li.empty{display:block;color:var(--muted);font-weight:600;text-align:center;}
+  .rank li.empty{display:block;color:var(--muted);font-weight:600;text-align:center;padding:14px 0;}
 </style>
 </head>
 <body>
   <div class="card">
-    <h1>🔥 Tap Race — Host</h1>
-
+    <h1>🪵 Jungle Speed — Painel do Host</h1>
+ 
     <div class="panel">
       <div class="row">
         <div><label>Token admin</label><input id="token" placeholder="token admin" autocomplete="off" /></div>
-        <div><label>Duração</label>
+        <div><label>Tempo limite</label>
           <select id="dur">
+            <option value="0" selected>Sem limite ∞</option>
+            <option value="5000">5 s</option>
+            <option value="10000">10 s</option>
             <option value="15000">15 s</option>
-            <option value="30000" selected>30 s</option>
-            <option value="45000">45 s</option>
-            <option value="60000">60 s</option>
+            <option value="30000">30 s</option>
           </select>
         </div>
       </div>
       <div class="row" style="margin-top:16px;">
-        <button class="start" id="start">▶ INICIAR (3 · 2 · 1 · VAI)</button>
-        <button class="reset" id="reset">↺ Resetar p/ lobby</button>
+        <button class="start" id="start">▶ DISPARAR TOTEM</button>
+        <button class="reset" id="reset">↺ Voltar p/ lobby</button>
+      </div>
+      <div style="font-size:12px; color:var(--muted); margin-top:8px; display:flex; gap:6px; align-items:center;">
+        <span>💡</span>
+        <span>Ao clicar em "Começar Nova Rodada", todos os jogadores já conectados continuam na sala e mantêm seus pontos do placar geral.</span>
+      </div>
+      <div class="row" style="margin-top:16px; justify-content: flex-end;">
+        <button class="danger-btn" id="clear-scores">❌ Zerar Placar Geral</button>
       </div>
       <div class="msg" id="msg"></div>
-      <div class="hint">Dica: deixe a <a href="/screen" target="_blank">/screen</a> no telão. Iniciar zera os contadores e dispara a contagem.</div>
+      <div class="hint">Dica: abra o telão em <a href="/screen" target="_blank">/screen</a> e coloque no projetor.</div>
     </div>
 
     <div class="panel">
       <div class="row" style="justify-content:space-between;">
-        <div>Estado: <span class="phase lobby" id="phase">LOBBY</span></div>
+        <div>Estado da Arena: <span class="phase lobby" id="phase">LOBBY</span></div>
       </div>
       <div class="stat" style="margin-top:14px;">
         <div class="b"><div class="k">Jogadores</div><div class="v" id="players">0</div></div>
-        <div class="b"><div class="k">Toques</div><div class="v" id="taps">0</div></div>
+        <div class="b"><div class="k">Vencedor</div><div class="v" id="winner" style="font-size:18px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding: 6px 0;">—</div></div>
         <div class="b"><div class="k">Tempo</div><div class="v" id="time">—</div></div>
       </div>
     </div>
 
     <div class="panel">
-      <h2>🏆 Ranking ao vivo</h2>
+      <h2>🏆 Ranking de Vitórias</h2>
       <ol class="rank" id="rank"><li class="empty">Sem jogadores ainda…</li></ol>
     </div>
 
@@ -94,9 +108,9 @@
       <div class="links">
         <div class="qr" id="qr"></div>
         <div>
-          <label>Link do jogador</label>
+          <label>Link de Entrada</label>
           <a id="phoneurl" href="/" target="_blank">/</a>
-          <div style="margin-top:14px;"><label>Telão</label><a href="/screen" target="_blank">/screen</a></div>
+          <div style="margin-top:14px;"><label>Telão do Jogo</label><a href="/screen" target="_blank">/screen</a></div>
         </div>
       </div>
     </div>
@@ -109,23 +123,38 @@
   $('phoneurl').textContent=origin.replace(/^https?:\/\//,'');
   $('phoneurl').href=origin;
   fetch('/qr.svg?data='+encodeURIComponent(origin)).then(r=>r.text()).then(s=>$('qr').innerHTML=s).catch(()=>{});
-  // Prefill the admin token straight from the server so the host has zero friction.
+  // Prefill the admin token straight from the server
   fetch('/config').then(r=>r.json()).then(c=>{ if(c.adminToken && !$('token').value) $('token').value=c.adminToken; }).catch(()=>{});
   const esc=(s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   let clockOffset=0, st={phase:'lobby'};
   function msg(t,ok){ const m=$('msg'); m.textContent=t; m.className='msg '+(ok?'ok':'err'); }
 
-  async function post(path){
+  async function post(path, body = {}){
     try{
-      const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','x-admin-token':$('token').value},
-        body:JSON.stringify({durationMs:Number($('dur').value)})});
+      const r=await fetch(path,{
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-admin-token':$('token').value},
+        body:JSON.stringify({durationMs:Number($('dur').value), ...body})
+      });
       if(r.status===401){ msg('Token admin incorreto.',false); return; }
-      await r.json(); msg(path==='/admin/start'?'Rodada iniciada! 🚀':'Resetado para lobby.',true);
+      const res = await r.json(); 
+      if (path === '/admin/start') {
+        msg('Disputa iniciada! 🚀', true);
+      } else if (body.resetScores) {
+        msg('Placar zerado com sucesso! ↺', true);
+      } else {
+        msg('Resetado para lobby.', true);
+      }
     }catch(e){ msg('Falha de rede.',false); }
   }
   $('start').onclick=()=>post('/admin/start');
-  $('reset').onclick=()=>post('/admin/reset');
+  $('reset').onclick=()=>post('/admin/reset', { resetScores: false });
+  $('clear-scores').onclick=()=>{
+    if(confirm('Tem certeza que deseja zerar todas as vitórias do placar geral?')) {
+      post('/admin/reset', { resetScores: true });
+    }
+  };
 
   function connect(){
     const es=new EventSource('/events');
@@ -138,7 +167,34 @@
     $('phase').textContent=s.phase.toUpperCase();
     $('phase').className='phase '+s.phase;
     $('players').textContent=s.total;
-    $('taps').textContent=(s.totalTaps||0).toLocaleString('pt-BR');
+    
+    if (s.winner) {
+      $('winner').textContent = `${s.winner.emoji} ${s.winner.name}`;
+      $('winner').style.color = 'var(--gold)';
+    } else {
+      $('winner').textContent = '—';
+      $('winner').style.color = '';
+    }
+    
+    // Dynamically update the Start button text and disabled state based on game phase
+    const btn = $('start');
+    if (s.phase === 'lobby') {
+      btn.textContent = '▶ INICIAR PRIMEIRA RODADA';
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      btn.style.cursor = 'pointer';
+    } else if (s.phase === 'countdown' || s.phase === 'running') {
+      btn.textContent = '⚡ RODADA EM CURSO...';
+      btn.disabled = true;
+      btn.style.opacity = '0.5';
+      btn.style.cursor = 'not-allowed';
+    } else if (s.phase === 'ended') {
+      btn.textContent = '▶ COMEÇAR NOVA RODADA (Manter Pontos)';
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      btn.style.cursor = 'pointer';
+    }
+    
     renderRank(s.top||[]);
   }
   function renderRank(top){
@@ -146,7 +202,7 @@
     if(!top.length){ ol.innerHTML='<li class="empty">Sem jogadores ainda…</li>'; return; }
     ol.innerHTML=top.map(p=>{
       const cls=p.rank===1?' r1':p.rank===2?' r2':p.rank===3?' r3':'';
-      return `<li class="rank-item${cls}"><span class="rk">#${p.rank}</span><span class="em">${p.emoji||''}</span><span class="nm">${esc(p.name)} <span class="seq">#${p.seq}</span></span><span class="ct">${(p.count||0).toLocaleString('pt-BR')}</span></li>`;
+      return `<li class="rank-item${cls}"><span class="rk">#${p.rank}</span><span class="em">${p.emoji||'🪵'}</span><span class="nm">${esc(p.name)} <span class="seq">#${p.seq}</span></span><span class="ct">${p.score} vitórias</span></li>`;
     }).join('');
   }
   function tick(){

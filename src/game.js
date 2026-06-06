@@ -9,24 +9,21 @@ export const PHASE = Object.freeze({
 });
 
 export const DEFAULTS = Object.freeze({
-  countdownMs: 3000,
-  durationMs: 30000,
-  maxTapsPerBatch: 100, // anti-accident bound (retry storms, buggy client loops), NOT anti-cheat
+  countdownMs: 0, // No countdown by default for Jungle Speed
+  durationMs: 15000, // default match timeout (players have 15s to grab totem)
   topN: 10,
 });
 
 /**
- * In-memory authoritative game state. Pure with respect to time: every method
- * that depends on "now" takes it as an argument, so behavior is fully
- * deterministic and unit-testable. The HTTP layer (server.js) is the only thing
- * that reads the real clock.
+ * In-memory authoritative game state for Jungle Speed Reaction Timer.
+ * Pure with respect to time: every method that depends on "now" takes it
+ * as an argument, so behavior is fully deterministic and unit-testable.
  */
 export class Game {
   /**
    * @param {object} [opts]
    * @param {number} [opts.countdownMs]
-   * @param {number} [opts.durationMs] default round length (overridable per start)
-   * @param {number} [opts.maxTapsPerBatch]
+   * @param {number} [opts.durationMs]
    * @param {number} [opts.topN]
    * @param {() => {name,emoji,seq,label}} [opts.nameFactory] injectable for tests
    * @param {(result: object) => void} [opts.onEnded] called once when a round ends
@@ -34,24 +31,22 @@ export class Game {
   constructor(opts = {}) {
     this.countdownMs = opts.countdownMs ?? DEFAULTS.countdownMs;
     this.defaultDurationMs = opts.durationMs ?? DEFAULTS.durationMs;
-    this.maxTapsPerBatch = opts.maxTapsPerBatch ?? DEFAULTS.maxTapsPerBatch;
     this.topN = opts.topN ?? DEFAULTS.topN;
     this._nextName = opts.nameFactory ?? makeNameFactory();
     this._onEnded = opts.onEnded ?? null;
 
-    /** @type {Map<string, {id, name, emoji, seq, count}>} */
+    /** @type {Map<string, {id, name, emoji, seq, score, tappedAt, reactionTime, fouled}>} */
     this.players = new Map();
-    /** @type {Map<string, number>} id -> 1-based rank (snapshot) */
+    /** @type {Map<string, number>} id -> 1-based rank (snapshot) based on total wins */
     this.ranks = new Map();
-    /** @type {Array<{rank, id, name, emoji, count}>} cached top-N */
+    /** @type {Array<{rank, id, name, emoji, seq, score}>} cached top-N */
     this.top = [];
 
     this.phase = PHASE.LOBBY;
     this.startsAt = null; // epoch ms the round goes live (countdown -> running)
-    this.endsAt = null; // epoch ms the round ends
+    this.endsAt = null; // epoch ms the round times out
     this.durationMs = this.defaultDurationMs;
-    this.winner = null;
-    this.totalTaps = 0;
+    this.winner = null; // player who successfully grabbed first
     this.roundId = 0;
   }
 
@@ -62,8 +57,31 @@ export class Game {
   join(id) {
     if (this.players.has(id)) return this._identity(this.players.get(id));
     const ident = this._nextName();
-    const player = { id, name: ident.name, emoji: ident.emoji, seq: ident.seq, count: 0 };
+    const player = {
+      id,
+      name: ident.name,
+      emoji: ident.emoji,
+      seq: ident.seq,
+      score: 0, // total wins (tally)
+      tappedAt: null, // current round tap timestamp
+      reactionTime: null, // current round reaction time
+      fouled: false, // did they tap in countdown?
+    };
     this.players.set(id, player);
+    this._recount();
+    return this._identity(player);
+  }
+
+  /**
+   * Updates a player's nickname.
+   * @param {string} id
+   * @param {string} name
+   */
+  rename(id, name) {
+    const player = this.players.get(id);
+    if (!player) return null;
+    player.name = name;
+    this._recount();
     return this._identity(player);
   }
 
@@ -73,59 +91,105 @@ export class Game {
   }
 
   /**
-   * Records a batch of taps. Only counts while the round is RUNNING and before
-   * endsAt. The batch is clamped to maxTapsPerBatch as accident protection.
+   * Records a player's tap. Only the first tap per round is processed.
+   * If they tap during countdown, they are marked as FOULED.
+   * If they tap during running and haven't fouled, they might win if they are the fastest!
    * @returns {object} the player's view (see playerView)
    */
   tap(id, n, now) {
     this._advance(now);
     const player = this.players.get(id);
     if (!player) return null;
-    if (this.phase === PHASE.RUNNING && now < this.endsAt) {
-      let count = Number(n);
-      if (!Number.isFinite(count) || count <= 0) count = 0;
-      count = Math.min(Math.floor(count), this.maxTapsPerBatch);
-      if (count > 0) {
-        player.count += count;
-        this.totalTaps += count;
+
+    // Only allow one tap per round
+    if (player.tappedAt !== null) {
+      return this.playerView(id, now);
+    }
+
+    player.tappedAt = now;
+
+    if (this.phase === PHASE.COUNTDOWN) {
+      player.fouled = true;
+    } else if (this.phase === PHASE.RUNNING) {
+      if (!player.fouled && (this.endsAt === null || now < this.endsAt)) {
+        player.reactionTime = now - this.startsAt;
+        if (!this.winner) {
+          // We have a winner!
+          this.winner = player;
+          player.score += 1;
+          this.phase = PHASE.ENDED;
+          this._recount();
+          if (this._onEnded) {
+            try {
+              this._onEnded(this.results());
+            } catch {
+              /* persistence failures must never crash the game loop */
+            }
+          }
+        }
+      }
+    } else if (this.phase === PHASE.ENDED) {
+      // Late arrivals can still compute reaction time for fun/statistics if they tapped in running window
+      if (!player.fouled && now >= this.startsAt) {
+        player.reactionTime = now - this.startsAt;
       }
     }
+
+    this._recount();
     return this.playerView(id, now);
   }
 
   /**
-   * Starts a new round: zeroes all counts, enters COUNTDOWN, then RUNNING.
+   * Starts a new round: zeroes round-specific variables, enters COUNTDOWN, then RUNNING.
+   * Persistent scores (wins score) are preserved.
    * @param {object} [opts] { durationMs, now }
    */
   start({ durationMs, now } = {}) {
-    const dur = Number.isFinite(durationMs) && durationMs > 0 ? Math.floor(durationMs) : this.defaultDurationMs;
-    for (const p of this.players.values()) p.count = 0;
-    this.totalTaps = 0;
+    const isNoLimit = durationMs === 0;
+    const dur = isNoLimit ? 0 : (Number.isFinite(durationMs) && durationMs > 0 ? Math.floor(durationMs) : this.defaultDurationMs);
     this.winner = null;
-    this.durationMs = dur;
+    this.durationMs = isNoLimit ? 0 : dur;
     this.startsAt = now + this.countdownMs;
-    this.endsAt = this.startsAt + dur;
-    this.phase = PHASE.COUNTDOWN;
+    this.endsAt = isNoLimit ? null : this.startsAt + dur;
+    this.phase = this.countdownMs > 0 ? PHASE.COUNTDOWN : PHASE.RUNNING;
     this.roundId += 1;
+
+    for (const p of this.players.values()) {
+      p.tappedAt = null;
+      p.reactionTime = null;
+      p.fouled = false;
+    }
+
     this._recount();
     return this.publicState(now);
   }
 
-  /** Resets back to LOBBY, zeroing counts but keeping joined players & names. */
-  reset({ now } = {}) {
-    for (const p of this.players.values()) p.count = 0;
-    this.totalTaps = 0;
+  /**
+   * Resets back to LOBBY, zeroing round-specific variables.
+   * Optionally resets all persistent scores.
+   */
+  reset({ now, resetScores } = {}) {
     this.winner = null;
     this.startsAt = null;
     this.endsAt = null;
     this.phase = PHASE.LOBBY;
+
+    for (const p of this.players.values()) {
+      p.tappedAt = null;
+      p.reactionTime = null;
+      p.fouled = false;
+      if (resetScores) {
+        p.score = 0;
+      }
+    }
+
     this._recount();
     return this.publicState(now ?? 0);
   }
 
   /**
-   * Advances the phase machine and refreshes rank/top snapshots. Safe to call
-   * as often as you like (e.g. every 100ms from a timer, and on every request).
+   * Advances the phase machine and refreshes snapshots. Safe to call
+   * as often as you like.
    */
   tick(now) {
     this._advance(now);
@@ -139,10 +203,11 @@ export class Game {
     if (this.phase === PHASE.COUNTDOWN && now >= this.startsAt) {
       this.phase = PHASE.RUNNING;
     }
-    if (this.phase === PHASE.RUNNING && now >= this.endsAt) {
+    if (this.phase === PHASE.RUNNING && this.endsAt && now >= this.endsAt) {
       this.phase = PHASE.ENDED;
       this._recount();
-      this.winner = this.top[0] ?? null;
+      // No winner because of timeout
+      this.winner = null;
       if (this._onEnded) {
         try {
           this._onEnded(this.results());
@@ -154,8 +219,9 @@ export class Game {
   }
 
   _recount() {
+    // Sort players by total score (wins) descending, then sequence ascending (join order)
     const sorted = [...this.players.values()].sort(
-      (a, b) => b.count - a.count || a.seq - b.seq, // ties: earlier joiner ranks higher
+      (a, b) => b.score - a.score || a.seq - b.seq,
     );
     const ranks = new Map();
     const top = [];
@@ -163,7 +229,14 @@ export class Game {
       const p = sorted[i];
       ranks.set(p.id, i + 1);
       if (i < this.topN) {
-        top.push({ rank: i + 1, id: p.id, name: p.name, emoji: p.emoji, seq: p.seq, count: p.count });
+        top.push({
+          rank: i + 1,
+          id: p.id,
+          name: p.name,
+          emoji: p.emoji,
+          seq: p.seq,
+          score: p.score,
+        });
       }
     }
     this.ranks = ranks;
@@ -185,7 +258,7 @@ export class Game {
       countdownMs: this.countdownMs,
       durationMs: this.durationMs,
       total: this.players.size,
-      roundId: this.roundId, // lets the phone reset optimistic state on a new round
+      roundId: this.roundId,
     };
     if (!p) return { ...base, known: false };
     return {
@@ -196,12 +269,37 @@ export class Game {
       emoji: p.emoji,
       label: `${p.name} #${p.seq}`,
       yourRank: this.ranks.get(id) ?? this.players.size,
-      yourCount: p.count,
+      yourScore: p.score, // wins tally
+      fouled: p.fouled,
+      tappedAt: p.tappedAt,
+      reactionTime: p.reactionTime,
+      winner: this.winner ? {
+        name: this.winner.name,
+        emoji: this.winner.emoji,
+        seq: this.winner.seq,
+        reactionTime: this.winner.reactionTime,
+      } : null,
     };
   }
 
   /** Aggregate state broadcast to the big screen via SSE. */
   publicState(now) {
+    // Collect all taps in the current round, sorted by success, then reaction speed, then fouls
+    const roundTaps = [...this.players.values()]
+      .filter(p => p.tappedAt !== null)
+      .sort((a, b) => {
+        if (a.fouled && !b.fouled) return 1;
+        if (!a.fouled && b.fouled) return -1;
+        return a.tappedAt - b.tappedAt;
+      })
+      .map(p => ({
+        name: p.name,
+        emoji: p.emoji,
+        seq: p.seq,
+        fouled: p.fouled,
+        reactionTime: p.reactionTime,
+      }));
+
     return {
       phase: this.phase,
       serverNow: now,
@@ -210,25 +308,33 @@ export class Game {
       countdownMs: this.countdownMs,
       durationMs: this.durationMs,
       total: this.players.size,
-      totalTaps: this.totalTaps,
       top: this.top,
-      winner: this.winner,
+      winner: this.winner ? {
+        name: this.winner.name,
+        emoji: this.winner.emoji,
+        seq: this.winner.seq,
+        reactionTime: this.winner.reactionTime,
+      } : null,
       roundId: this.roundId,
+      roundTaps,
     };
   }
 
   /** Final results, used for persistence at round end. */
   results() {
     const sorted = [...this.players.values()]
-      .sort((a, b) => b.count - a.count || a.seq - b.seq)
-      .map((p, i) => ({ rank: i + 1, name: p.name, seq: p.seq, count: p.count }));
+      .sort((a, b) => b.score - a.score || a.seq - b.seq)
+      .map((p, i) => ({ rank: i + 1, name: p.name, seq: p.seq, score: p.score }));
     return {
       roundId: this.roundId,
       durationMs: this.durationMs,
       endedAt: this.endsAt,
       totalPlayers: this.players.size,
-      totalTaps: this.totalTaps,
-      winner: sorted[0] ?? null,
+      winner: this.winner ? {
+        name: this.winner.name,
+        seq: this.winner.seq,
+        reactionTime: this.winner.reactionTime,
+      } : null,
       leaderboard: sorted.slice(0, 50),
     };
   }

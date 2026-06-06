@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#0b0b16" />
+<meta name="theme-color" content="#03130d" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<title>Tap Race</title>
+<title>Jungle Speed — Totem</title>
 <style>
   :root{
-    --bg:#0b0b16; --ink:#f4f3ff; --muted:#9b97c4;
-    --p1:#ff3d81; --p2:#7b2bff; --p3:#00e6c3; --gold:#ffd23f;
+    --bg:#03130d; --ink:#f4f9f6; --muted:#7e9389;
+    --p1:#ff9100; --p2:#00e676; --p3:#00e5ff; --gold:#ffd700;
+    --danger:#ff3d00;
     --safe-top: env(safe-area-inset-top,0px);
     --safe-bot: env(safe-area-inset-bottom,0px);
   }
@@ -23,67 +24,147 @@
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
     display:flex; flex-direction:column;
     background:
-      radial-gradient(120% 80% at 50% -10%, rgba(123,43,255,.35), transparent 60%),
-      radial-gradient(100% 60% at 50% 110%, rgba(255,61,129,.30), transparent 60%),
+      radial-gradient(130% 90% at 50% -15%, rgba(0,230,118,.20), transparent 60%),
+      radial-gradient(100% 70% at 50% 115%, rgba(255,145,0,.15), transparent 60%),
       var(--bg);
   }
-  .wrap{flex:1; display:flex; flex-direction:column; padding:calc(14px + var(--safe-top)) 16px calc(14px + var(--safe-bot)); gap:12px; min-height:0;}
+  .wrap{flex:1; display:flex; flex-direction:column; padding:calc(14px + var(--safe-top)) 16px calc(14px + var(--safe-bot)); gap:14px; min-height:0;}
 
   /* identity card */
   .id-card{
-    text-align:center; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);
-    border-radius:20px; padding:12px 14px; backdrop-filter:blur(8px);
+    text-align:center; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.06);
+    border-radius:24px; padding:12px 14px; backdrop-filter:blur(10px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
   }
-  .id-card .who{font-size:12px; letter-spacing:.18em; color:var(--muted); text-transform:uppercase;}
-  .id-card .name{font-size:clamp(22px,7vw,32px); font-weight:800; line-height:1.1; margin-top:2px;
-    background:linear-gradient(90deg,var(--p3),var(--gold)); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .id-card .who{font-size:11px; letter-spacing:.2em; color:var(--muted); text-transform:uppercase; font-weight:700;}
+  .id-card .name{font-size:clamp(22px,6.8vw,30px); font-weight:900; line-height:1.1; margin-top:4px;
+    background:linear-gradient(90deg,var(--p2),var(--gold)); -webkit-background-clip:text; background-clip:text; color:transparent;
+    cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; transition:opacity 0.2s;}
+  .id-card .name:hover{opacity:0.85;}
+  #edit-name-btn:hover { color: var(--gold) !important; transform: scale(1.15); }
   .id-card .name .emoji{-webkit-text-fill-color:initial;}
   .id-card .seq{color:var(--muted); font-weight:700;}
 
   /* HUD */
-  .hud{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;}
-  .stat{background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07); border-radius:16px; padding:10px 6px; text-align:center;}
-  .stat .k{font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
-  .stat .v{font-size:clamp(20px,6vw,28px); font-weight:800; font-variant-numeric:tabular-nums; line-height:1.1;}
+  .hud{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;}
+  .stat{background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.06); border-radius:18px; padding:12px 6px; text-align:center;}
+  .stat .k{font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:700;}
+  .stat .v{font-size:clamp(20px,5.8vw,26px); font-weight:900; font-variant-numeric:tabular-nums; line-height:1.1; margin-top:2px;}
   .stat.rank .v{color:var(--gold);}
-  .stat.count .v{color:var(--p3);}
+  .stat.score .v{color:var(--p2);}
 
-  /* time bar */
-  .timewrap{height:10px; border-radius:999px; background:rgba(255,255,255,.08); overflow:hidden;}
-  .timebar{height:100%; width:100%; border-radius:999px;
-    background:linear-gradient(90deg,var(--p3),var(--gold),var(--p1)); transition:none;}
-
-  /* button area */
+  /* totem arena */
   .arena{flex:1; display:flex; align-items:center; justify-content:center; position:relative; min-height:0;}
-  .btn{
-    position:relative; width:min(78vw,360px); aspect-ratio:1/1; border-radius:50%; border:none;
-    color:#fff; font-weight:900; font-size:clamp(28px,9vw,44px); letter-spacing:.04em;
-    background:radial-gradient(circle at 35% 30%, #ff7ab0, var(--p1) 45%, var(--p2));
-    box-shadow:0 0 0 6px rgba(255,255,255,.06), 0 18px 50px rgba(255,61,129,.45), inset 0 -10px 30px rgba(0,0,0,.35);
-    touch-action:none; cursor:pointer; transition:transform .06s ease, filter .15s ease;
-    display:flex; align-items:center; justify-content:center; text-align:center; line-height:1.05;
+  
+  /* Virtual Totem Button */
+  .totem-btn{
+    position:relative; width:min(72vw,310px); aspect-ratio:1/1; border-radius:50%; border:none;
+    color:#fff; font-weight:900; font-size:clamp(26px,8vw,36px); letter-spacing:.08em;
+    cursor:pointer; transition:transform .08s cubic-bezier(0, 0, 0.2, 1), box-shadow .2s ease, filter .2s ease;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; line-height:1.1;
+    text-shadow:0 2px 10px rgba(0,0,0,.6);
+    user-select:none;
   }
-  .btn:active{transform:scale(.94);}
-  .btn.disabled{filter:grayscale(.7) brightness(.6); pointer-events:none; box-shadow:0 0 0 6px rgba(255,255,255,.04);}
-  .btn .pulse{position:absolute; inset:0; border-radius:50%; border:2px solid rgba(255,255,255,.5); animation:pulse 1.4s ease-out infinite;}
-  @keyframes pulse{0%{transform:scale(1);opacity:.6}100%{transform:scale(1.5);opacity:0}}
-  .ring{position:absolute; width:min(78vw,360px); aspect-ratio:1/1; border-radius:50%; pointer-events:none; transform:rotate(-90deg);}
+  
+  /* LOBBY / Sleeping state */
+  .totem-btn.lobby{
+    background: radial-gradient(circle at 35% 30%, #4f6e5e, #1a2a22 65%, #05100a);
+    box-shadow: 
+      0 0 0 8px rgba(255,255,255,.02),
+      0 10px 30px rgba(0,0,0,.5),
+      inset 0 -8px 20px rgba(0,0,0,.6),
+      inset 0 4px 15px rgba(255,255,255,.1);
+  }
+  
+  /* COUNTDOWN / Heating state */
+  .totem-btn.countdown{
+    background: radial-gradient(circle at 35% 30%, #ffab40, #b26a00 65%, #4a1c00);
+    box-shadow: 
+      0 0 0 10px rgba(255,145,0,.15),
+      0 0 35px rgba(255,145,0,.45),
+      inset 0 -8px 20px rgba(0,0,0,.6),
+      inset 0 4px 15px rgba(255,255,255,.2);
+    animation: totemWarmup .15s infinite alternate;
+  }
+  @keyframes totemWarmup {
+    0% { transform: scale(1) rotate(-1deg); }
+    100% { transform: scale(1.02) rotate(1deg); }
+  }
 
-  /* floating +1 */
-  .float{position:absolute; pointer-events:none; font-weight:900; font-size:28px; color:var(--gold);
-    text-shadow:0 2px 12px rgba(0,0,0,.5); animation:floatUp .7s ease-out forwards;}
-  @keyframes floatUp{0%{opacity:1; transform:translateY(0) scale(1)}100%{opacity:0; transform:translateY(-90px) scale(1.4)}}
+  /* RUNNING / Active state */
+  .totem-btn.running{
+    background: radial-gradient(circle at 35% 30%, #00e676, #007e33 60%, #002c0b);
+    box-shadow: 
+      0 0 0 12px rgba(0,230,118,.25),
+      0 0 50px rgba(0,230,118,.80),
+      inset 0 -8px 20px rgba(0,0,0,.5),
+      inset 0 4px 15px rgba(255,255,255,.3);
+  }
+  .totem-btn.running .pulse{
+    position:absolute; inset:-12px; border-radius:50%; border:2px solid rgba(0,230,118,.6);
+    animation: totemPulse 1.2s cubic-bezier(0.1, 0.8, 0.3, 1) infinite;
+  }
+  @keyframes totemPulse {
+    0% { transform: scale(1); opacity: 0.8; }
+    100% { transform: scale(1.4); opacity: 0; }
+  }
+
+  /* FOULED / Queimou state */
+  .totem-btn.fouled{
+    background: radial-gradient(circle at 35% 30%, #ff3d00, #9e0d00 65%, #420200);
+    box-shadow: 
+      0 0 0 8px rgba(255,61,0,.1),
+      0 0 30px rgba(255,61,0,.35),
+      inset 0 -8px 20px rgba(0,0,0,.7);
+    pointer-events:none;
+    filter: saturate(.8);
+  }
+
+  /* ENDED / Winner or Over state */
+  .totem-btn.ended{
+    background: radial-gradient(circle at 35% 30%, #ffd700, #b28900 65%, #422d00);
+    box-shadow: 
+      0 0 0 10px rgba(255,215,0,.2),
+      0 0 40px rgba(255,215,0,.6),
+      inset 0 -8px 20px rgba(0,0,0,.5);
+    pointer-events:none;
+  }
+  .totem-btn.ended-lost{
+    background: radial-gradient(circle at 35% 30%, #303d36, #1c2621 65%, #0d1210);
+    box-shadow: 
+      0 0 0 6px rgba(255,255,255,.02),
+      0 8px 24px rgba(0,0,0,.6),
+      inset 0 -8px 20px rgba(0,0,0,.7);
+    pointer-events:none;
+  }
+
+  .totem-btn:active{transform:scale(.92) !important;}
+  .totem-btn .small-label{font-size:12px; font-weight:700; opacity:.8; letter-spacing:.12em; text-transform:uppercase; margin-top:2px;}
+
+  /* Particle and leaf animations */
+  .leaf-particle{
+    position:absolute; pointer-events:none; font-size:26px; z-index:10;
+    animation: particleFly 0.9s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+  }
+  @keyframes particleFly {
+    0% { opacity:0; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+    15% { opacity:1; }
+    100% { opacity:0; transform: translate(var(--dx), var(--dy)) scale(1.3) rotate(320deg); }
+  }
 
   /* status line */
-  .status{text-align:center; min-height:24px; font-weight:700; color:var(--muted); font-size:15px;}
-  .status.go{color:var(--p3);} .status.end{color:var(--gold);}
+  .status{text-align:center; min-height:24px; font-weight:700; color:var(--muted); font-size:16px;}
+  .status.go{color:var(--p2); text-shadow:0 0 10px rgba(0,230,118,.35);}
+  .status.end{color:var(--gold);}
+  .status.foul{color:var(--danger); animation: statusBlink .3s step-end 3;}
+  @keyframes statusBlink{ 50% { opacity: 0.3; } }
 
   /* countdown overlay */
   .overlay{position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column;
-    background:rgba(11,11,22,.86); backdrop-filter:blur(6px); z-index:50;}
+    background:rgba(3,19,13,.92); backdrop-filter:blur(8px); z-index:50;}
   .overlay.show{display:flex;}
   .cd{font-size:clamp(120px,45vw,260px); font-weight:900; line-height:1;
-    background:linear-gradient(90deg,var(--p1),var(--gold)); -webkit-background-clip:text; background-clip:text; color:transparent;
+    background:linear-gradient(135deg,var(--p1),var(--gold)); -webkit-background-clip:text; background-clip:text; color:transparent;
     animation:cdpop .9s ease-out;}
   @keyframes cdpop{0%{transform:scale(.3);opacity:0}40%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}
   .cd-sub{color:var(--muted); font-weight:700; letter-spacing:.2em; text-transform:uppercase; margin-top:8px;}
@@ -94,31 +175,30 @@
 <body>
   <div class="wrap">
     <div class="id-card">
-      <div class="who">Você é</div>
-      <div class="name"><span class="emoji" id="emoji">🎮</span> <span id="name">Conectando…</span> <span class="seq" id="seq"></span></div>
+      <div class="who">Seu Totem Virtual</div>
+      <div class="name" id="name-container"><span class="emoji" id="emoji">🪵</span> <span id="name">Conectando…</span> <span class="seq" id="seq"></span><button id="edit-name-btn" style="background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; padding: 4px; display: none; align-items: center; justify-content: center; transition: color 0.2s, transform 0.2s; -webkit-appearance: none; outline: none;" aria-label="Editar apelido">✏️</button></div>
     </div>
 
     <div class="hud">
       <div class="stat rank"><div class="k">Posição</div><div class="v" id="rank">—</div></div>
-      <div class="stat count"><div class="k">Toques</div><div class="v" id="count">0</div></div>
+      <div class="stat score"><div class="k">Vitórias</div><div class="v" id="score">0</div></div>
       <div class="stat"><div class="k">Jogadores</div><div class="v" id="total">—</div></div>
     </div>
 
-    <div class="timewrap" id="timewrap"><div class="timebar" id="timebar"></div></div>
-
     <div class="arena" id="arena">
-      <button class="btn disabled" id="btn" aria-label="Botão de toque">
+      <button class="totem-btn lobby" id="totem-btn" aria-label="Botão do totem">
         <span class="pulse hidden" id="pulse"></span>
-        <span id="btnlabel">AGUARDE</span>
+        <span id="btnlabel">CONECTANDO</span>
+        <span class="small-label" id="btnsub">Aguarde...</span>
       </button>
     </div>
 
-    <div class="status" id="status">Aguardando o host iniciar…</div>
+    <div class="status" id="status">Entrando na floresta…</div>
   </div>
 
   <div class="overlay" id="overlay">
     <div class="cd" id="cd">3</div>
-    <div class="cd-sub" id="cdsub">Prepare o dedo…</div>
+    <div class="cd-sub" id="cdsub">Prepare-se…</div>
   </div>
 
 <script>
@@ -127,20 +207,17 @@
   const $ = (id) => document.getElementById(id);
   const els = {
     emoji:$('emoji'), name:$('name'), seq:$('seq'),
-    rank:$('rank'), count:$('count'), total:$('total'),
-    btn:$('btn'), btnlabel:$('btnlabel'), pulse:$('pulse'), arena:$('arena'),
-    status:$('status'), timebar:$('timebar'), timewrap:$('timewrap'),
-    overlay:$('overlay'), cd:$('cd'), cdsub:$('cdsub'),
+    rank:$('rank'), score:$('score'), total:$('total'),
+    btn:$('totem-btn'), btnlabel:$('btnlabel'), btnsub:$('btnsub'), pulse:$('pulse'), arena:$('arena'),
+    status:$('status'), overlay:$('overlay'), cd:$('cd'), cdsub:$('cdsub'),
   };
 
   const PHASE = { LOBBY:'lobby', COUNTDOWN:'countdown', RUNNING:'running', ENDED:'ended' };
 
   let me = { id: localStorage.getItem('tapId') || null, name:'', emoji:'', seq:0 };
   let clockOffset = 0;            // serverNow - Date.now()
-  let pending = 0;                // taps not yet flushed
-  let localTaps = 0;             // optimistic running total this round
-  let serverCount = 0;
-  let state = { phase: PHASE.LOBBY, startsAt:null, endsAt:null, durationMs:30000, countdownMs:3000, total:0 };
+  let hasTappedThisRound = false; // local tap lock
+  let state = { phase: PHASE.LOBBY, startsAt:null, endsAt:null, durationMs:15000, countdownMs:3000, total:0 };
   let lastRoundSeenRunning = false;
   let lastCdShown = null;
   let myRoundId = null;
@@ -148,24 +225,206 @@
 
   const estServerNow = () => Date.now() + clockOffset;
 
+  // ---- Screen Wake Lock & iOS Fallback ----
+  let wakeLock = null;
+  let fallbackVideo = null;
+
+  async function requestWakeLock() {
+    // 1. Try standard Wake Lock API first (works on iOS 16.4+ and all other modern devices)
+    if ('wakeLock' in navigator) {
+      try {
+        if (wakeLock) return;
+        wakeLock = await navigator.wakeLock.request('screen');
+        console.log('🔒 Wake Lock ativo (Nativo)');
+        wakeLock.addEventListener('release', () => {
+          wakeLock = null;
+          console.log('🔓 Wake Lock liberado');
+        });
+        return;
+      } catch (err) {
+        console.warn(`Wake lock nativo falhou: ${err.message}`);
+      }
+    }
+
+    // 2. iOS Safari / Legacy Fallback: Looping empty/silent video
+    // This is incredibly robust on iOS Safari (all versions) even in low-power modes.
+    try {
+      if (!fallbackVideo) {
+        fallbackVideo = document.createElement('video');
+        fallbackVideo.setAttribute('playsinline', '');
+        fallbackVideo.setAttribute('muted', '');
+        fallbackVideo.setAttribute('loop', '');
+        fallbackVideo.style.position = 'absolute';
+        fallbackVideo.style.width = '1px';
+        fallbackVideo.style.height = '1px';
+        fallbackVideo.style.opacity = '0.01';
+        fallbackVideo.style.pointerEvents = 'none';
+        
+        // Minimal 1px 1-frame silent base64 MP4 video
+        fallbackVideo.src = 'data:video/mp4;base64,AAAAHGZ0eXBpc29tAAAAAGlzb21pc28ybXA0MQAAAAhmcmVlAAAAG21kYXQAAAGzABAHAAABthWbMyQDgAEAAgIDAAAAH21vb3YAAABsbXZoZAAAAADR/7YwdX9b1wAAA+gAAAGQAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAACAAAAGGlvZHMAAAAAE///A/8AAAUAAAAAAAh0cmFrAAAAXHRraGQAAAAByf+2MHV/W9cAAAABAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAABAAAAACBlZHN0AAAAHGVsc3QAAAAAAAAAAQAAAAEAAAAAAAAAAAEAAAGVbWRpYQAAACBtZGhkAAAAANH/tjB1f1vXAAAAmAAAAZAAAAABbXBoYgAAAAAAAAAAAGhoZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAQptbmZpAAAAEGRpbmYAAAAcYm94MgAAAAAAAAAYdXJsIAAAAAEAAAABAAAAAHRtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAAYm94MgAAAAAAAAAYdXJsIAAAAAEAAAABAAAAAGhibHNoAAAAEHN0YmwAABRjc3RzZAAAAAAAEHN0c2QAAAAAAAAAAQAAADBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAGgAaABAAAAAAGgAAAByc3RwMwAAAAAIdHJlZgAAAAhzdHJrAAAACHN0c2MAdHJzZAAAAAAAc3RzeiB0cnNkAAAAAABzdGNvIHRyc2QAAAAAc3R0cyB0cnNkAAAAAA==';
+        document.body.appendChild(fallbackVideo);
+      }
+      
+      if (fallbackVideo.paused) {
+        await fallbackVideo.play();
+        console.log('🔒 Wake Lock ativo (Fallback de Vídeo Silencioso)');
+      }
+    } catch (err) {
+      console.warn(`Wake lock fallback de vídeo falhou: ${err.message}`);
+    }
+  }
+
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible') {
+      await requestWakeLock();
+    }
+  });
+
+  // ---- Synthesized Sound Engine (Web Audio API) ----
+  const SoundSynth = {
+    ctx: null,
+    init() {
+      if (this.ctx) return;
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    },
+    tick() {
+      this.init();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(850, now);
+      osc.frequency.exponentialRampToValueAtTime(120, now + 0.08);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    },
+    gong() {
+      this.init();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      const now = this.ctx.currentTime;
+      const freqs = [180, 240, 320, 480];
+      freqs.forEach((f, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = i === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(f, now);
+        gain.gain.setValueAtTime(i === 0 ? 0.25 : 0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (i === 0 ? 0.9 : 0.5));
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.9);
+      });
+    },
+    chime() {
+      this.init();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      const now = this.ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5, E5, G5, C6, E6
+      notes.forEach((freq, idx) => {
+        const t = now + idx * 0.07;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+    },
+    buzzer() {
+      this.init();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(90, now);
+      osc.frequency.linearRampToValueAtTime(55, now + 0.35);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.35);
+    }
+  };
+
+  // ---- Particle Spawner ----
+  let leafTimer = null;
+  function startLeafRain() {
+    if (leafTimer) return;
+    leafTimer = setInterval(() => {
+      if (state.phase === PHASE.RUNNING && !hasTappedThisRound) spawnLeaf();
+    }, 180);
+  }
+  function stopLeafRain() {
+    if (leafTimer) { clearInterval(leafTimer); leafTimer = null; }
+  }
+
+  function spawnLeaf() {
+    const leaf = document.createElement('div');
+    leaf.className = 'leaf-particle';
+    const items = ['🍃', '🌿', '🌱', '✨', '🍀'];
+    leaf.textContent = items[Math.floor(Math.random() * items.length)];
+
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 80 + Math.random() * 80;
+    const startX = Math.sin(angle) * 35;
+    const startY = Math.cos(angle) * 35;
+    const endX = Math.sin(angle) * distance;
+    const endY = Math.cos(angle) * distance;
+
+    leaf.style.left = `calc(50% + ${startX}px)`;
+    leaf.style.top = `calc(50% + ${startY}px)`;
+    leaf.style.setProperty('--dx', `${endX - startX}px`);
+    leaf.style.setProperty('--dy', `${endY - startY}px`);
+
+    els.arena.appendChild(leaf);
+    setTimeout(() => leaf.remove(), 900);
+  }
+
+  // ---- Application State Logic ----
   function applyState(s){
     if (!s) return;
     if (typeof s.serverNow === 'number') clockOffset = s.serverNow - Date.now();
-    // Server forgot us (restart between rounds): re-register so /state recovers too.
+    
+    // Auto re-register if server restarted
     if (s.known === false && me.id) reregister();
-    // New round: drop optimistic counts so they never carry over (back-to-back rounds
-    // skip the lobby, so we key off roundId, not the lobby branch).
+    
+    // Handle round transition changes
     if (typeof s.roundId === 'number' && s.roundId !== myRoundId){
-      myRoundId = s.roundId; localTaps = 0; serverCount = 0;
+      myRoundId = s.roundId;
+      hasTappedThisRound = false;
+      stopLeafRain();
     }
+    
     state = Object.assign(state, {
       phase:s.phase, startsAt:s.startsAt, endsAt:s.endsAt,
       durationMs:s.durationMs, countdownMs:s.countdownMs, total:s.total,
+      winner:s.winner, reactionTime:s.reactionTime, roundTaps:s.roundTaps,
     });
-    if (typeof s.yourCount === 'number') serverCount = s.yourCount;
+    
+    if (typeof s.yourScore === 'number') els.score.textContent = s.yourScore;
     if (typeof s.yourRank === 'number') els.rank.textContent = '#' + s.yourRank;
     if (typeof s.total === 'number') els.total.textContent = s.total;
     if (s.name && (s.rejoined || !me.name)) setIdentity(s);
+    
+    // Play winner victory audio if we find out we won
+    if (s.phase === PHASE.ENDED && s.winner && s.winner.seq === me.seq && s.tappedAt && !hasTappedThisRound) {
+      // If we won but haven't triggered local audio yet
+      hasTappedThisRound = true;
+      SoundSynth.chime();
+    }
+    
     render();
   }
 
@@ -174,24 +433,26 @@
     try{
       const r = await fetch('/join', { method:'POST' });
       const s = await r.json();
-      localTaps = 0; serverCount = 0; myRoundId = null;
+      hasTappedThisRound = false; myRoundId = null;
       setIdentity(s);
-    }catch(_){ /* retry on next loop */ }
+    }catch(_){ /* retry next time */ }
     finally{ reregistering = false; }
   }
 
   function setIdentity(s){
     if (s.id){ me.id = s.id; localStorage.setItem('tapId', s.id); }
     me.name = s.name || me.name; me.emoji = s.emoji || me.emoji; me.seq = s.seq || me.seq;
-    els.emoji.textContent = me.emoji || '🎮';
+    els.emoji.textContent = me.emoji || '🪵';
     els.name.textContent = me.name || '—';
     els.seq.textContent = me.seq ? ('#' + me.seq) : '';
+    if (me.id) {
+      document.getElementById('edit-name-btn').style.display = 'inline-flex';
+    }
   }
 
   // ---- networking ---------------------------------------------------------
   async function join(){
     try{
-      // try to resume an existing identity first
       if (me.id){
         const r = await fetch('/state?id='+encodeURIComponent(me.id));
         const s = await r.json();
@@ -200,21 +461,26 @@
       const r = await fetch('/join', { method:'POST' });
       const s = await r.json();
       setIdentity(s);
-    }catch(e){ els.status.textContent='Sem conexão… tentando de novo'; }
+    }catch(e){ els.status.textContent='Sem conexão… tentando reconectar'; }
   }
 
-  async function flushTaps(){
-    const n = pending; pending = 0;
+  async function sendTap(){
     try{
       const r = await fetch('/tap', {
         method:'POST', keepalive:true,
         headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ id: me.id, n }),
+        body: JSON.stringify({ id: me.id, n: 1 }),
       });
       const s = await r.json();
-      if (s.rejoined){ localTaps = 0; }
       applyState(s);
-    }catch(e){ pending += n; /* retry next loop */ }
+      
+      // Play local confirmation sound
+      if (s.phase === PHASE.ENDED && s.winner && s.winner.seq === me.seq) {
+        SoundSynth.chime();
+      }
+    }catch(e){
+      // Fail lock-out is fine, fallback to loop poll
+    }
   }
 
   async function pollState(){
@@ -228,16 +494,14 @@
   function loop(){
     const p = state.phase;
     let delay = 600;
-    if (p === PHASE.RUNNING){ delay = 150; flushTaps(); }
+    if (p === PHASE.RUNNING){ delay = 180; pollState(); }
     else if (p === PHASE.COUNTDOWN){ delay = 200; pollState(); }
-    else if (p === PHASE.ENDED){ delay = 1500; if (pending>0) flushTaps(); else pollState(); }
+    else if (p === PHASE.ENDED){ delay = 1200; pollState(); }
     else { delay = 600; pollState(); }
     setTimeout(loop, delay);
   }
 
   // ---- input --------------------------------------------------------------
-  // vibrate only when the page has a user gesture (avoids the browser's
-  // "Blocked call to navigator.vibrate" intervention before the first tap)
   function vibe(ms){
     try{
       if (!navigator.vibrate) return;
@@ -246,105 +510,217 @@
       navigator.vibrate(ms);
     }catch(_){}
   }
+
   function onTap(e){
     e.preventDefault();
-    if (state.phase !== PHASE.RUNNING) return;
-    pending++; localTaps++;
-    serverCount = Math.max(serverCount, localTaps);
-    els.count.textContent = serverCount;
-    bounce(); floatPlus(e); vibe(12);
+    requestWakeLock(); // Request wake lock on first user interaction
+    SoundSynth.init(); // Initialize audio context
+
+    if (hasTappedThisRound) return;
+    const p = state.phase;
+
+    if (p === PHASE.COUNTDOWN) {
+      // FOUL! Tapped during countdown
+      hasTappedThisRound = true;
+      SoundSynth.buzzer();
+      vibe(120);
+      bounce();
+      sendTap(); // report early tap as foul
+    } else if (p === PHASE.RUNNING) {
+      // Normal Grab attempt
+      hasTappedThisRound = true;
+      SoundSynth.tick(); // instant woody tap confirmation feedback
+      vibe(15);
+      bounce();
+      sendTap();
+    }
   }
+
   els.btn.addEventListener('pointerdown', onTap, { passive:false });
   els.btn.addEventListener('touchstart', (e)=>e.preventDefault(), { passive:false });
   els.btn.addEventListener('contextmenu', (e)=>e.preventDefault());
 
-  function bounce(){ els.btn.style.transform='scale(.94)'; clearTimeout(bounce._t); bounce._t=setTimeout(()=>els.btn.style.transform='',60); }
-  function floatPlus(e){
-    const f=document.createElement('div'); f.className='float'; f.textContent='+1';
-    const r=els.arena.getBoundingClientRect();
-    const x=(e.clientX||r.left+r.width/2)-r.left, y=(e.clientY||r.top+r.height/2)-r.top;
-    f.style.left=(x-10)+'px'; f.style.top=(y-20)+'px';
-    els.arena.appendChild(f); setTimeout(()=>f.remove(),700);
+  function bounce(){ 
+    els.btn.style.transform='scale(.91)'; 
+    clearTimeout(bounce._t); 
+    bounce._t=setTimeout(()=>els.btn.style.transform='',70); 
   }
 
   // ---- render -------------------------------------------------------------
   function render(){
     const p = state.phase;
+    const btn = els.btn;
+
+    // Remove all state classes
+    btn.className = 'totem-btn';
+
     // countdown overlay
     if (p === PHASE.COUNTDOWN){
       const ms = state.startsAt - estServerNow();
       const num = Math.ceil(ms/1000);
       els.overlay.classList.add('show');
-      const shown = num > 0 ? String(num) : 'VAI!';
+      const shown = num > 0 ? String(num) : 'PEGA!';
       if (shown !== lastCdShown){
         lastCdShown = shown;
         els.cd.textContent = shown;
         els.cd.style.animation='none'; void els.cd.offsetWidth; els.cd.style.animation='';
-        vibe(num>0?20:60);
+        
+        if (num > 0) {
+          SoundSynth.tick();
+          vibe(20);
+        } else {
+          SoundSynth.gong();
+          vibe(60);
+        }
       }
-      els.cdsub.textContent = num>0 ? 'Prepare o dedo…' : '';
+      els.cdsub.textContent = num>0 ? 'Mão fora da tela…' : 'VAI!';
     } else {
       els.overlay.classList.remove('show'); lastCdShown=null;
     }
 
-    // button + status
+    // button state rendering
     if (p === PHASE.RUNNING){
-      lastRoundSeenRunning = true;
-      els.btn.classList.remove('disabled'); els.pulse.classList.add('hidden');
-      els.btnlabel.textContent='TOCA!';
-      els.status.className='status go'; els.status.textContent='VAI VAI VAI! 🔥';
+      if (!lastRoundSeenRunning) {
+        lastRoundSeenRunning = true;
+        if (!hasTappedThisRound) {
+          SoundSynth.gong();
+          vibe(60);
+        }
+      }
+      
+      if (hasTappedThisRound) {
+        // Already tapped and waiting for results
+        btn.classList.add('ended-lost');
+        els.btnlabel.textContent='ENVIADO';
+        els.btnsub.textContent='Aguardando...';
+        els.status.className='status'; els.status.textContent='Você já fez seu movimento!';
+        stopLeafRain();
+      } else {
+        // Ready to grab!
+        btn.classList.add('running');
+        els.pulse.classList.remove('hidden');
+        els.btnlabel.textContent='PEGA!';
+        els.btnsub.textContent='TOCAR NO TOTEM';
+        els.status.className='status go'; els.status.textContent='TOQUE NO TOTEM! 🔥';
+        startLeafRain();
+      }
     } else if (p === PHASE.ENDED){
-      els.btn.classList.add('disabled'); els.pulse.classList.add('hidden');
-      els.btnlabel.textContent='ACABOU!';
-      els.status.className='status end';
-      els.status.textContent = els.rank.textContent && els.rank.textContent!=='—'
-        ? `Você ficou em ${els.rank.textContent} • Olhe para a tela! 🏆`
-        : 'Fim de jogo! Olhe para a tela 🏆';
+      stopLeafRain();
+      els.pulse.classList.add('hidden');
+      
+      const isWinner = state.winner && state.winner.seq === me.seq;
+      const isFouled = hasTappedThisRound && !state.winner && els.status.textContent.includes('queimou'); // fallback check
+      
+      if (isWinner) {
+        btn.classList.add('ended');
+        els.btnlabel.textContent='VITÓRIA!';
+        els.btnsub.textContent='Você pegou!';
+        els.status.className='status end';
+        els.status.textContent = `VOCÊ PEGOU O TOTEM PRIMEIRO! 🏆 (${state.reactionTime || 0}ms)`;
+      } else if (hasTappedThisRound && !state.winner && state.roundTaps && state.roundTaps.find(t=>t.seq===me.seq&&t.fouled)) {
+        // We fouled!
+        btn.classList.add('fouled');
+        els.btnlabel.textContent='QUEIMOU!';
+        els.btnsub.textContent='Disqualificado';
+        els.status.className='status foul'; els.status.textContent='Você queimou a largada! 💀';
+      } else {
+        // We lost (too slow or did not tap)
+        btn.classList.add('ended-lost');
+        els.btnlabel.textContent='FIM';
+        els.btnsub.textContent='Rodada encerrada';
+        els.status.className='status';
+        
+        if (state.winner) {
+          els.status.textContent = `${state.winner.name} #${state.winner.seq} pegou em ${state.winner.reactionTime}ms!`;
+        } else {
+          els.status.textContent = 'Tempo esgotado! Ninguém pegou 😴';
+        }
+      }
     } else if (p === PHASE.COUNTDOWN){
-      els.btn.classList.add('disabled'); els.btnlabel.textContent='JÁ JÁ…';
-      els.status.className='status'; els.status.textContent='Prepare-se!';
+      stopLeafRain();
+      els.pulse.classList.add('hidden');
+      
+      if (hasTappedThisRound) {
+        // Fouled during countdown!
+        btn.classList.add('fouled');
+        els.btnlabel.textContent='QUEIMOU!';
+        els.btnsub.textContent='Você tocou antes!';
+        els.status.className='status foul'; els.status.textContent='Você queimou a largada! 💀';
+      } else {
+        btn.classList.add('countdown');
+        els.btnlabel.textContent='ATENÇÃO';
+        els.btnsub.textContent='Não toque ainda!';
+        els.status.className='status'; els.status.textContent='Foque no totem...';
+      }
     } else { // lobby
-      // new round reset
-      if (lastRoundSeenRunning){ lastRoundSeenRunning=false; localTaps=0; serverCount=0; els.count.textContent='0'; }
-      els.btn.classList.add('disabled'); els.pulse.classList.remove('hidden');
+      stopLeafRain();
+      if (lastRoundSeenRunning){ 
+        lastRoundSeenRunning=false; hasTappedThisRound=false; 
+      }
+      btn.classList.add('lobby');
+      els.pulse.classList.add('hidden');
       els.btnlabel.textContent='AGUARDE';
-      els.status.className='status'; els.status.textContent='Aguardando o host iniciar…';
+      els.btnsub.textContent='Host vai iniciar';
+      els.status.className='status'; els.status.textContent='Aguardando o host iniciar a disputa…';
     }
-    // Optimistic (instant) only while RUNNING; once the round is over, trust the
-    // server's final count so the phone agrees with the big screen at the climax.
-    els.count.textContent = (p === PHASE.RUNNING) ? Math.max(serverCount, localTaps) : serverCount;
   }
 
-  // smooth time bar via rAF
+  // Smooth background / frame loop
   function frame(){
     const p = state.phase;
+    // Check transitions instantly
     if (p === PHASE.RUNNING && state.endsAt){
       const remain = Math.max(0, state.endsAt - estServerNow());
-      const frac = Math.max(0, Math.min(1, remain / state.durationMs));
-      els.timebar.style.width = (frac*100).toFixed(2)+'%';
-      els.timewrap.style.opacity='1';
-      // re-check countdown -> ended edge for snappier UI
-      render();
-    } else if (p === PHASE.COUNTDOWN){
-      els.timewrap.style.opacity='.4'; els.timebar.style.width='100%'; render();
-    } else {
-      els.timewrap.style.opacity='.25'; els.timebar.style.width = p===PHASE.ENDED?'0%':'100%';
+      if (remain <= 0) { pollState(); }
+    } else if (p === PHASE.COUNTDOWN && state.startsAt){
+      const remain = Math.max(0, state.startsAt - estServerNow());
+      if (remain <= 0) { pollState(); }
     }
     requestAnimationFrame(frame);
   }
 
-  // flush on background/close so final taps count (the climax!)
-  function flushBeacon(){
-    if (pending>0 && me.id){
-      const body = JSON.stringify({ id: me.id, n: pending }); pending=0;
-      if (navigator.sendBeacon) navigator.sendBeacon('/tap', new Blob([body],{type:'application/json'}));
+  async function editName() {
+    const currentName = me.name || '';
+    const newName = prompt('Escolha seu apelido (máx. 20 caracteres):', currentName);
+    if (newName === null) return; // User cancelled
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      alert('O apelido não pode ser vazio!');
+      return;
+    }
+    if (trimmed.length > 20) {
+      alert('O apelido deve ter no máximo 20 caracteres!');
+      return;
+    }
+    
+    try {
+      const r = await fetch('/rename', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: me.id, name: trimmed })
+      });
+      if (r.ok) {
+        const updated = await r.json();
+        setIdentity(updated);
+        vibe(15);
+      } else {
+        const err = await r.json();
+        alert(err.error || 'Erro ao alterar o apelido');
+      }
+    } catch (e) {
+      alert('Erro de conexão ao alterar o apelido');
     }
   }
-  document.addEventListener('visibilitychange', ()=>{ if (document.hidden) flushBeacon(); });
-  window.addEventListener('pagehide', flushBeacon);
 
   // boot
-  (async ()=>{ await join(); render(); loop(); requestAnimationFrame(frame); })();
+  (async ()=>{ 
+    await join(); 
+    document.getElementById('edit-name-btn').addEventListener('click', (e) => { e.stopPropagation(); editName(); });
+    document.getElementById('name-container').addEventListener('click', () => { editName(); });
+    render(); 
+    loop(); 
+    requestAnimationFrame(frame); 
+  })();
 })();
 </script>
 </body>
